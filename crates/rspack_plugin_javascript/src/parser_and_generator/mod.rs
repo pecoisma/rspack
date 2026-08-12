@@ -48,6 +48,7 @@ pub struct ParserRuntimeRequirementsData {
   pub rspack_module: String,
   pub exports: String,
   pub require: String,
+  pub compatibility_runtime_scope: String,
   pub require_regex: &'static LazyLock<Regex>,
   pub module_cache: String,
   pub entry_module_id: String,
@@ -66,10 +67,10 @@ fn append_experimental_parse_errors(
   let source: Arc<str> = source.into();
   diagnostics.extend(errors.into_iter().filter_map(|err| {
     let span = err.span();
-    let message = err.kind().msg().to_string();
-    if !visited.insert((message.clone(), span)) {
+    if !visited.insert((span.start, span.end)) {
       return None;
     }
+    let message = err.kind().msg().to_string();
     Some(
       Error::from_shared_source(
         Some(source.clone()),
@@ -115,6 +116,7 @@ impl ParserRuntimeRequirementsData {
   pub fn new(runtime_template: &ModuleCodeTemplate) -> Self {
     let require_name =
       runtime_template.render_runtime_globals_without_adding(&RuntimeGlobals::REQUIRE);
+    let compatibility_runtime_scope = runtime_template.render_runtime_scope();
     let module_name =
       runtime_template.render_runtime_globals_without_adding(&RuntimeGlobals::MODULE);
     let exports_name =
@@ -133,6 +135,7 @@ impl ParserRuntimeRequirementsData {
       rspack_module: rspack_module_name,
       exports: exports_name,
       require: require_name,
+      compatibility_runtime_scope,
       module_cache: module_cache_name,
       entry_module_id: entry_module_id_name,
     }
