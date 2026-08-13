@@ -1,9 +1,11 @@
 ```mjs title=main.mjs
-import __rspack_asset_28d349827cf20a88 from "./assets/same-name.asset.mjs";
-import __rspack_asset_a1470a0d5a9b15a8 from "./assets/same_name.asset.mjs";
-module.exports = __rspack_asset_28d349827cf20a88;
-module.exports = __rspack_asset_a1470a0d5a9b15a8;
-const index_rspack_asset_28d349827cf20a88 = 'first application value'
-const index_rspack_asset_a1470a0d5a9b15a8 = 'second application value'
-export { applicationValues, index_rspack_asset_28d349827cf20a88 as firstApplicationValue, index_rspack_asset_a1470a0d5a9b15a8 as secondApplicationValue, same_name_asset as dashedAsset, same_name_asset_0 as underscoredAsset };
+import same_name_asset from "./assets/same-name.asset.mjs";
+import same_name_asset_0 from "./assets/same_name.asset.mjs";
+module.exports = same_name_asset;
+module.exports = same_name_asset_0;
+const same_name_asset_1 = __webpack_require__("./same-name.asset.mjs");
+const same_name_asset_2 = __webpack_require__("./same_name.asset.mjs");
+const index_same_name_asset = 'first application value'
+const index_same_name_asset_0 = 'second application value'
+export { applicationValues, index_same_name_asset as firstApplicationValue, index_same_name_asset_0 as secondApplicationValue, same_name_asset_1 as dashedAsset, same_name_asset_2 as underscoredAsset };
 ```

@@ -1,7 +1,8 @@
 ```mjs title=main.mjs
-import __rspack_asset_6763b85de2fc2546 from "./assets/value.asset.mjs";
-module.exports = __rspack_asset_6763b85de2fc2546;
-const index_rspack_asset_6763b85de2fc2546 = 'application value'
-const shorthand = { __rspack_asset_6763b85de2fc2546: index_rspack_asset_6763b85de2fc2546 }
-export { index_rspack_asset_6763b85de2fc2546 as applicationValue, shorthand, value_asset as assetValue };
+import value_asset from "./assets/value.asset.mjs";
+module.exports = value_asset;
+const value_asset_0 = __webpack_require__("./value.asset.mjs");
+const index_value_asset = 'application value'
+const shorthand = { value_asset: index_value_asset }
+export { index_value_asset as applicationValue, shorthand, value_asset_0 as assetValue };
 ```
