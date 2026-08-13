@@ -340,6 +340,7 @@ fn get_source_for_module_external(
   runtime: Option<&RuntimeSpec>,
   runtime_template: &mut ModuleCodeTemplate,
 ) -> (Option<String>, String, ChunkInitFragments) {
+  let external_module_id = format!("__rspack_external_{ident}");
   let chunk_init_fragments: ChunkInitFragments = vec![
     NormalInitFragment::new(
       module_external_import_statement(
@@ -357,11 +358,12 @@ fn get_source_for_module_external(
       )),
       None,
     )
+    .with_top_level_decl_symbols(vec![external_module_id.clone().into()])
     .boxed(),
   ];
 
   let base_access = format!(
-    "__rspack_external_{ident}{}",
+    "{external_module_id}{}",
     property_access(module_and_specifiers.iter(), 1)
   );
   let remapping = collect_module_external_remapping(exports_info_artifact, exports_info, runtime);
@@ -898,6 +900,7 @@ impl ExternalModule {
                       init.expect("remapped module external should render init fragments")
                     )
                   } else {
+                    let external_module_id = format!("__rspack_external_{id}");
                     chunk_init_fragments.push(
                       NormalInitFragment::new(
                         module_external_import_statement(
@@ -917,9 +920,9 @@ impl ExternalModule {
                         )),
                         None,
                       )
+                      .with_top_level_decl_symbols(vec![external_module_id.clone().into()])
                       .boxed(),
                     );
-                    let external_module_id = format!("__rspack_external_{id}");
                     let namespace_export_with_name = format!(
                       "{}{}{}",
                       NAMESPACE_OBJECT_EXPORT,
