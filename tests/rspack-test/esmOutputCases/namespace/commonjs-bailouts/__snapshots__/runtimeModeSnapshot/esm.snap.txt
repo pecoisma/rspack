@@ -41,6 +41,43 @@ exports.value = 1;
 
 
 },
+"./prototype-custom-read.js"
+/*!**********************************!*\
+  !*** ./prototype-custom-read.js ***!
+  \**********************************/
+(__unused_rspack_module, exports) {
+
+
+Object.prototype.__rspack_cjs_inherited_read__ = 42;
+exports.U = exports.__rspack_cjs_inherited_read__;
+delete Object.prototype.__rspack_cjs_inherited_read__;
+
+
+},
+"./prototype-custom-setter.js"
+/*!************************************!*\
+  !*** ./prototype-custom-setter.js ***!
+  \************************************/
+(__unused_rspack_module, exports) {
+
+
+let inheritedSetterValue;
+const originalToString = Object.getOwnPropertyDescriptor(
+	Object.prototype,
+	"toString"
+);
+Object.defineProperty(Object.prototype, "toString", {
+	configurable: true,
+	set(value) {
+		inheritedSetterValue = value;
+	}
+});
+exports.toString = 42;
+exports.U = inheritedSetterValue;
+Object.defineProperty(Object.prototype, "toString", originalToString);
+
+
+},
 "./prototype-read.js"
 /*!***************************!*\
   !*** ./prototype-read.js ***!
@@ -61,6 +98,17 @@ exports.U = typeof exports.toString;
 
 exports.__proto__ = { inherited: 42 };
 exports.U = exports.inherited;
+
+
+},
+"./prototype-unknown-read.js"
+/*!***********************************!*\
+  !*** ./prototype-unknown-read.js ***!
+  \***********************************/
+(__unused_rspack_module, exports) {
+
+
+exports.U = exports.__rspack_cjs_unknown_export__;
 
 
 },
@@ -101,8 +149,14 @@ const factory_arguments = rspackRequire("./factory-arguments.js");
 const delete_reference = rspackRequire("./delete-reference.js");
 const tagged_template = rspackRequire("./tagged-template.js");
 const prototype_read = rspackRequire("./prototype-read.js");
+const prototype_custom_read = rspackRequire("./prototype-custom-read.js");
+const prototype_custom_setter = rspackRequire("./prototype-custom-setter.js");
 const prototype_setter = rspackRequire("./prototype-setter.js");
+const prototype_unknown_read = rspackRequire("./prototype-unknown-read.js");
 const mutable_default = rspackRequire("./mutable-default.js");
+
+
+
 
 
 
@@ -121,7 +175,11 @@ it("should keep CommonJS factory and exports object semantics", () => {
 	expect((0,delete_reference.LF)()).toBeUndefined();
 	expect((0,tagged_template.run)()).toBe(1);
 	expect(prototype_read.U).toBe("function");
+	expect(prototype_custom_read.U).toBe(42);
+	expect(typeof prototype_custom_setter.toString).toBe("function");
+	expect(prototype_custom_setter.U).toBe(42);
 	expect(prototype_setter.U).toBe(42);
+	expect(prototype_unknown_read.U).toBeUndefined();
 	expect(mutable_default.value).toBe(1);
 	expect(mutable_default.value).toBe(1);
 	const mutate = (object) => {
