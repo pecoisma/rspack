@@ -5,9 +5,9 @@ use napi_derive::napi;
 use rspack_core::{CompilerId, Module};
 use rspack_hash::{HashDigest, HashFunction};
 use rspack_ids::{
-  CompactModuleIdsPluginOptions, DeterministicModuleIdsPluginOptions, HashedModuleIdsPluginOptions,
-  ModuleFilterFn, OccurrenceChunkIdsPluginOptions, SyncModuleIdsPluginMode,
-  SyncModuleIdsPluginOptions,
+  DeterministicModuleIdsPluginOptions, HashPrefixModuleIdsPluginOptions,
+  HashedModuleIdsPluginOptions, ModuleFilterFn, OccurrenceChunkIdsPluginOptions,
+  SyncModuleIdsPluginMode, SyncModuleIdsPluginOptions,
 };
 
 use crate::{
@@ -75,12 +75,12 @@ fn into_module_filter(test: RawModuleFilter) -> ModuleFilterFn {
 
 #[derive(Debug)]
 #[napi(object, object_to_js = false)]
-pub struct RawCompactModuleIdsPluginOptions {
+pub struct RawHashPrefixModuleIdsPluginOptions {
   pub min_length: Option<u32>,
 }
 
-impl From<RawCompactModuleIdsPluginOptions> for CompactModuleIdsPluginOptions {
-  fn from(value: RawCompactModuleIdsPluginOptions) -> Self {
+impl From<RawHashPrefixModuleIdsPluginOptions> for HashPrefixModuleIdsPluginOptions {
+  fn from(value: RawHashPrefixModuleIdsPluginOptions) -> Self {
     Self {
       min_length: value.min_length.map(|n| n as usize),
     }

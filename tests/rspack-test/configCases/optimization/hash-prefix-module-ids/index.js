@@ -1,4 +1,4 @@
-it("should assign compact identifier-safe module ids", () => {
+it("should assign hash-prefix identifier-safe module ids", () => {
 	const ids = [require("./a"), require("./b"), require("./c")];
 
 	expect(new Set(ids).size).toBe(ids.length);

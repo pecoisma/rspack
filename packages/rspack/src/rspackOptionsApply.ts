@@ -24,7 +24,7 @@ import {
   ChunkPrefetchPreloadPlugin,
   CircularModulesInfoPlugin,
   CommonJsChunkFormatPlugin,
-  CompactModuleIdsPlugin,
+  HashPrefixModuleIdsPlugin,
   CssHttpExternalsRspackPlugin,
   CssModulesPlugin,
   DataUriPlugin,
@@ -355,8 +355,8 @@ export class RspackOptionsApply {
           new DeterministicModuleIdsPlugin().apply(compiler);
           break;
         }
-        case 'compact': {
-          new CompactModuleIdsPlugin().apply(compiler);
+        case 'hash-prefix': {
+          new HashPrefixModuleIdsPlugin().apply(compiler);
           break;
         }
         case 'hashed': {

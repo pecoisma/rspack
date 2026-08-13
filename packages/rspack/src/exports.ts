@@ -183,20 +183,20 @@ interface Electron {
 export const electron: Electron = { ElectronTargetPlugin };
 
 import {
-  CompactModuleIdsPlugin,
+  HashPrefixModuleIdsPlugin,
   DeterministicModuleIdsPlugin,
   HashedModuleIdsPlugin,
   SyncModuleIdsPlugin,
 } from './builtin-plugin';
 
 interface Ids {
-  CompactModuleIdsPlugin: typeof CompactModuleIdsPlugin;
+  HashPrefixModuleIdsPlugin: typeof HashPrefixModuleIdsPlugin;
   DeterministicModuleIdsPlugin: typeof DeterministicModuleIdsPlugin;
   HashedModuleIdsPlugin: typeof HashedModuleIdsPlugin;
 }
 
 export const ids: Ids = {
-  CompactModuleIdsPlugin,
+  HashPrefixModuleIdsPlugin,
   DeterministicModuleIdsPlugin,
   HashedModuleIdsPlugin,
 };

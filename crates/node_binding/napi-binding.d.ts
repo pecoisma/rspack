@@ -561,7 +561,7 @@ export declare enum BuiltinPluginName {
   NamedModuleIdsPlugin = 'NamedModuleIdsPlugin',
   NaturalModuleIdsPlugin = 'NaturalModuleIdsPlugin',
   DeterministicModuleIdsPlugin = 'DeterministicModuleIdsPlugin',
-  CompactModuleIdsPlugin = 'CompactModuleIdsPlugin',
+  HashPrefixModuleIdsPlugin = 'HashPrefixModuleIdsPlugin',
   SyncModuleIdsPlugin = 'SyncModuleIdsPlugin',
   HashedModuleIdsPlugin = 'HashedModuleIdsPlugin',
   NaturalChunkIdsPlugin = 'NaturalChunkIdsPlugin',
@@ -1956,10 +1956,6 @@ export interface RawCollectShareEntryPluginOptions {
   filename?: string
 }
 
-export interface RawCompactModuleIdsPluginOptions {
-  minLength?: number
-}
-
 export interface RawCompilerPlatform {
   web?: boolean | null
   browser?: boolean | null
@@ -2380,6 +2376,10 @@ export interface RawHashedModuleIdsPluginOptions {
   hashFunction?: string
   hashDigest?: string
   hashDigestLength?: number
+}
+
+export interface RawHashPrefixModuleIdsPluginOptions {
+  minLength?: number
 }
 
 export interface RawHtmlRspackPluginBaseOptions {

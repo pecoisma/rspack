@@ -1,7 +1,7 @@
 [
   "index",
   "banner-plugin",
-  "compact-module-ids-plugin",
+  "hash-prefix-module-ids-plugin",
   "context-replacement-plugin",
   "define-plugin",
   "deterministic-module-ids-plugin",

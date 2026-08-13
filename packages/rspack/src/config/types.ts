@@ -2797,7 +2797,7 @@ export type Optimization = {
    * (e.g. HashedModuleIdsPlugin) to provide module ids instead.
    */
   moduleIds?:
-    false | 'named' | 'natural' | 'deterministic' | 'compact' | 'hashed';
+    false | 'named' | 'natural' | 'deterministic' | 'hash-prefix' | 'hashed';
 
   /**
    * Which algorithm to use when choosing chunk ids.

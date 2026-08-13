@@ -3458,10 +3458,10 @@ impl OptimizationOptionsBuilder {
           .plugins
           .push(BuiltinPluginOptions::DeterministicModuleIdsPlugin);
       }
-      "compact" => {
+      "hash-prefix" => {
         builder_context
           .plugins
-          .push(BuiltinPluginOptions::CompactModuleIdsPlugin);
+          .push(BuiltinPluginOptions::HashPrefixModuleIdsPlugin);
       }
       "named" => {
         builder_context

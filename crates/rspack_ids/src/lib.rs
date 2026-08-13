@@ -1,5 +1,5 @@
-mod compact_module_ids_plugin;
-pub use compact_module_ids_plugin::*;
+mod hash_prefix_module_ids_plugin;
+pub use hash_prefix_module_ids_plugin::*;
 mod deterministic_module_ids_plugin;
 pub use deterministic_module_ids_plugin::*;
 mod hashed_module_ids_plugin;

@@ -78,7 +78,7 @@ pub(super) enum BuiltinPluginOptions {
   NamedModuleIdsPlugin,
   NaturalModuleIdsPlugin,
   DeterministicModuleIdsPlugin,
-  CompactModuleIdsPlugin,
+  HashPrefixModuleIdsPlugin,
   HashedModuleIdsPlugin,
   NaturalChunkIdsPlugin,
   NamedChunkIdsPlugin,
@@ -317,8 +317,8 @@ impl BuilderContext {
       BuiltinPluginOptions::DeterministicModuleIdsPlugin => {
         plugins.push(rspack_ids::DeterministicModuleIdsPlugin::default().boxed())
       }
-      BuiltinPluginOptions::CompactModuleIdsPlugin => {
-        plugins.push(rspack_ids::CompactModuleIdsPlugin::default().boxed())
+      BuiltinPluginOptions::HashPrefixModuleIdsPlugin => {
+        plugins.push(rspack_ids::HashPrefixModuleIdsPlugin::default().boxed())
       }
       BuiltinPluginOptions::HashedModuleIdsPlugin => plugins.push(
         rspack_ids::HashedModuleIdsPlugin::new(rspack_ids::HashedModuleIdsPluginOptions::default())

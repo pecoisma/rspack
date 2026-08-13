@@ -19,7 +19,7 @@ const IDENTIFIER_CONTINUE_CHARS: &[u8] =
 const FULL_IDENTIFIER_LENGTH: usize = 11;
 
 #[derive(Debug, Clone, Default)]
-pub struct CompactModuleIdsPluginOptions {
+pub struct HashPrefixModuleIdsPluginOptions {
   pub min_length: Option<usize>,
 }
 
@@ -38,18 +38,18 @@ fn encode_identifier_hash(mut hash: u64) -> [u8; FULL_IDENTIFIER_LENGTH] {
 
 #[plugin]
 #[derive(Debug)]
-pub struct CompactModuleIdsPlugin {
+pub struct HashPrefixModuleIdsPlugin {
   min_length: usize,
 }
 
-impl Default for CompactModuleIdsPlugin {
+impl Default for HashPrefixModuleIdsPlugin {
   fn default() -> Self {
     Self::new(Default::default())
   }
 }
 
-impl CompactModuleIdsPlugin {
-  pub fn new(options: CompactModuleIdsPluginOptions) -> Self {
+impl HashPrefixModuleIdsPlugin {
+  pub fn new(options: HashPrefixModuleIdsPluginOptions) -> Self {
     Self::new_inner(
       options
         .min_length
@@ -59,7 +59,7 @@ impl CompactModuleIdsPlugin {
   }
 }
 
-#[plugin_hook(CompilationModuleIds for CompactModuleIdsPlugin)]
+#[plugin_hook(CompilationModuleIds for HashPrefixModuleIdsPlugin)]
 async fn module_ids(
   &self,
   compilation: &Compilation,
@@ -69,7 +69,7 @@ async fn module_ids(
 ) -> Result<()> {
   if let Some(diagnostic) = compilation.incremental.disable_passes(
     IncrementalPasses::MODULE_IDS | IncrementalPasses::MODULES_HASHES,
-    "CompactModuleIdsPlugin (optimization.moduleIds = \"compact\")",
+    "HashPrefixModuleIdsPlugin (optimization.moduleIds = \"hash-prefix\")",
     "it requires calculating the id of all the modules, which is a global effect",
   ) {
     if let Some(diagnostic) = diagnostic {
@@ -80,7 +80,7 @@ async fn module_ids(
 
   if self.min_length > FULL_IDENTIFIER_LENGTH {
     return Err(error!(
-      "'minLength' must not exceed {FULL_IDENTIFIER_LENGTH} for CompactModuleIdsPlugin"
+      "'minLength' must not exceed {FULL_IDENTIFIER_LENGTH} for HashPrefixModuleIdsPlugin"
     ));
   }
 
@@ -121,7 +121,7 @@ async fn module_ids(
       }
     }) else {
       return Err(error!(
-        "Unable to assign a unique compact id to module '{}' after using all {FULL_IDENTIFIER_LENGTH} hash characters",
+        "Unable to assign a unique hash-prefix id to module '{}' after using all {FULL_IDENTIFIER_LENGTH} hash characters",
         module.identifier()
       ));
     };
@@ -134,7 +134,7 @@ async fn module_ids(
   Ok(())
 }
 
-impl Plugin for CompactModuleIdsPlugin {
+impl Plugin for HashPrefixModuleIdsPlugin {
   fn apply(&self, ctx: &mut rspack_core::ApplyContext<'_>) -> Result<()> {
     ctx.compilation_hooks.module_ids.tap(module_ids::new(self));
     Ok(())

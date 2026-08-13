@@ -1,15 +1,15 @@
 import { type BuiltinPlugin, BuiltinPluginName } from '@rspack/binding';
 import { createBuiltinPlugin, RspackBuiltinPlugin } from './base';
 
-export interface CompactModuleIdsPluginOptions {
+export interface HashPrefixModuleIdsPluginOptions {
   minLength?: number;
 }
 
-export class CompactModuleIdsPlugin extends RspackBuiltinPlugin {
-  name = BuiltinPluginName.CompactModuleIdsPlugin;
+export class HashPrefixModuleIdsPlugin extends RspackBuiltinPlugin {
+  name = BuiltinPluginName.HashPrefixModuleIdsPlugin;
   affectedHooks = 'compilation' as const;
 
-  constructor(private options: CompactModuleIdsPluginOptions = {}) {
+  constructor(private options: HashPrefixModuleIdsPluginOptions = {}) {
     super();
   }
 

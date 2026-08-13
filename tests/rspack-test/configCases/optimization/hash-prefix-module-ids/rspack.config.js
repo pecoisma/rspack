@@ -4,7 +4,7 @@ const rspack = require('@rspack/core');
 module.exports = [
   {
     optimization: {
-      moduleIds: 'compact',
+      moduleIds: 'hash-prefix',
     },
   },
   {
@@ -12,6 +12,6 @@ module.exports = [
     optimization: {
       moduleIds: false,
     },
-    plugins: [new rspack.ids.CompactModuleIdsPlugin({ minLength: 1 })],
+    plugins: [new rspack.ids.HashPrefixModuleIdsPlugin({ minLength: 1 })],
   },
 ];

@@ -31,7 +31,7 @@ use napi::{
 use napi_derive::napi;
 use raw_dll::{RawDllReferenceAgencyPluginOptions, RawFlagAllModulesAsUsedPluginOptions};
 use raw_ids::{
-  RawCompactModuleIdsPluginOptions, RawDeterministicModuleIdsPluginOptions,
+  RawDeterministicModuleIdsPluginOptions, RawHashPrefixModuleIdsPluginOptions,
   RawHashedModuleIdsPluginOptions, RawOccurrenceChunkIdsPluginOptions,
   RawSyncModuleIdsPluginOptions,
 };
@@ -45,7 +45,7 @@ use raw_sri::RawSubresourceIntegrityPluginOptions;
 use rspack_core::{BoxPlugin, Plugin, PluginExt};
 use rspack_error::{Result, ToStringResultToRspackResultExt};
 use rspack_ids::{
-  CompactModuleIdsPlugin, DeterministicChunkIdsPlugin, DeterministicModuleIdsPlugin,
+  DeterministicChunkIdsPlugin, DeterministicModuleIdsPlugin, HashPrefixModuleIdsPlugin,
   HashedModuleIdsPlugin, NamedChunkIdsPlugin, NamedModuleIdsPlugin, NaturalChunkIdsPlugin,
   NaturalModuleIdsPlugin, OccurrenceChunkIdsPlugin, SyncModuleIdsPlugin,
 };
@@ -198,7 +198,7 @@ pub enum BuiltinPluginName {
   NamedModuleIdsPlugin,
   NaturalModuleIdsPlugin,
   DeterministicModuleIdsPlugin,
-  CompactModuleIdsPlugin,
+  HashPrefixModuleIdsPlugin,
   SyncModuleIdsPlugin,
   HashedModuleIdsPlugin,
   NaturalChunkIdsPlugin,
@@ -587,9 +587,9 @@ impl<'a> BuiltinPlugin<'a> {
         )
         .boxed(),
       ),
-      BuiltinPluginName::CompactModuleIdsPlugin => plugins.push(
-        CompactModuleIdsPlugin::new(
-          downcast_into::<RawCompactModuleIdsPluginOptions>(self.options)
+      BuiltinPluginName::HashPrefixModuleIdsPlugin => plugins.push(
+        HashPrefixModuleIdsPlugin::new(
+          downcast_into::<RawHashPrefixModuleIdsPluginOptions>(self.options)
             .map_err(|report| napi::Error::from_reason(report.to_string()))?
             .into(),
         )
