@@ -139,6 +139,7 @@ jobs:
         env:
           NODE_NO_WARNINGS: 1
           WASM: 1
+          NAPI_RS_FORCE_WASI: 1
         run: pnpm run test:ci
 
       ### write the latest metric into branch gh-pages

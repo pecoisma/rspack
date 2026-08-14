@@ -44,11 +44,16 @@ jobs:
         uses: ./.github/actions/pnpm/setup
 
       - name: Install Binding Dependencies
+        if: ${{ inputs.target != 'wasm32-wasip1-threads' }}
         uses: ./.github/actions/pnpm/install-binding-dependencies
         with:
           # binding dependencies so small that we don't need to cache them
           # a fresh new installation takes about 5s
           save-if: false
+
+      - name: Install Frozen WASM Binding Dependencies
+        if: ${{ inputs.target == 'wasm32-wasip1-threads' }}
+        run: pnpm --filter @rspack/binding install --frozen-lockfile
 
       - name: Install Rust Toolchain
         uses: ./.github/actions/rustup

@@ -95,7 +95,7 @@ runs:
         # fi
 
         # We can use official official runner if it supports config valgrind flags in the future: https://github.com/CodSpeedHQ/runner/pull/92
-        cargo install --git https://github.com/CPunisher/runner.git --rev 7e87e3c5d93390fb28e4fbd5f3859f3b20d8fc6a
+        cargo install --locked --git https://github.com/CPunisher/runner.git --rev 7e87e3c5d93390fb28e4fbd5f3859f3b20d8fc6a
 
         # Run the benchmarks
         # Enable fair sched to make benchmark more stable, see: https://github.com/CodSpeedHQ/runner/pull/91
