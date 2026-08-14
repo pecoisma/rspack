@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "qualification": "unsigned-artifact-fabrication",
+  "signed": false,
+  "slsaProvenance": false,
+  "provenance": {
+    "repository": "pecoisma/rspack",
+    "event": "push",
+    "ref": "refs/heads/agent/rspack-1.4.5-artifact-qualification-q2",
+    "refName": "agent/rspack-1.4.5-artifact-qualification-q2",
+    "runId": "31816592275",
+    "runAttempt": "1",
+    "workflowRef": "pecoisma/rspack/.github/workflows/qualify-rspack-1.4.5-artifacts.yml@refs/heads/agent/rspack-1.4.5-artifact-qualification-q2",
+    "carrierSha": "f3d3dd97d1432b1efd250e4f0d301351d8155080",
+    "workflowSha": "f3d3dd97d1432b1efd250e4f0d301351d8155080",
+    "eventAfter": "f3d3dd97d1432b1efd250e4f0d301351d8155080",
+    "sourceRepository": "pecoisma/rspack",
+    "sourceCommit": "74595e073c657d4f19050b67b6e71e33533f74c2",
+    "sourceTree": "b5726f7ad12aa79f718c36c898b7b353ef788763",
+    "calledWorkflow": "pecoisma/rspack/.github/workflows/reusable-build-build.yml@74595e073c657d4f19050b67b6e71e33533f74c2"
+  },
+  "nativeInputs": [
+    {
+      "target": "aarch64-apple-darwin",
+      "artifact": "bindings-aarch64-apple-darwin",
+      "file": "rspack.darwin-arm64.node",
+      "size": 48169632,
+      "sha256": "1cbf2ac8f5335edfbc59b95daf13f9cd4861ba41b18a0e1677a2c353ebe70836",
+      "sha512": "53a671fd53ebe694f6456117ff0c0066661659929f2cb5139dc24e4d7bef6189c72f0d178e0996ac661198b1846d40eaa1ab8d390c5ada412f6f5daf4ebb9b17",
+      "bindingDtsSha256": "7d5e1c304a6220bd554ed10619d775514264bcdee6b0628f50897d1e82ab9de9"
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "artifact": "bindings-x86_64-unknown-linux-gnu",
+      "file": "rspack.linux-x64-gnu.node",
+      "size": 62358448,
+      "sha256": "ae9bb120632216029b9a11494c84512c5082fe37532d4b85e93b6cfeed06cb3d",
+      "sha512": "cd1f88e0bc067e44deb72a96bab9b2912e46a0fe9df35726125883979086bac23f6edd783b6ded10c549126fe80740a696ef196880393aac417f66281aa6ecc3",
+      "bindingDtsSha256": "7d5e1c304a6220bd554ed10619d775514264bcdee6b0628f50897d1e82ab9de9"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "qualified-tarballs/rspack-core-1.4.5.tgz",
+      "package": "@rspack/core",
+      "version": "1.4.5",
+      "size": 376914,
+      "sha256": "5e0ed230efac0239bea8d9ed111ea2068e07a43e5262337c2246e3dd9c7f0b54",
+      "sha512": "e0e971190e323db00e61b552b4ca2d698af2766f2be556cb072ae6437e0b3416080d29b06819874153181887acb865baf35a6bd77f57c089cabeca00a16e954c",
+      "sriSha512": "sha512-4OlxGQ4yPbAOYbVStMotaYrydm8r5VbLByrmQ34LNBYIDSmwaBmHQVMYGIesuGW681pr139XwInKvsoAoW6VTA=="
+    },
+    {
+      "path": "qualified-tarballs/rspack-binding-1.4.5.tgz",
+      "package": "@rspack/binding",
+      "version": "1.4.5",
+      "size": 19787,
+      "sha256": "94e6d5c121a41e74e9a12f2e772031671dce871736659a1b1d351b6954287939",
+      "sha512": "dc4607680696e8772f13b901bf2fbf1ae7580ab33ccbe52ec23294c9287ddbe506ba67388e658ff6ff210b3e19d8f6d89328d97b06a8c1a84a268c7b7fc77c19",
+      "sriSha512": "sha512-3EYHaAaW6HcvE7kBvy+/GudYCrM8y+UuwjKUySh92+UGumc4jmWP9v8hCz4Z2PbYkyjZewaowahKJox7f8d8GQ=="
+    },
+    {
+      "path": "qualified-tarballs/rspack-binding-darwin-arm64-1.4.5.tgz",
+      "package": "@rspack/binding-darwin-arm64",
+      "version": "1.4.5",
+      "size": 19887634,
+      "sha256": "c7b7a48192c14fbb98ece6bbaad8bb1f1dc49b435edb98449d1438134fc5e0ee",
+      "sha512": "ea3c69f7088267cdb3d367a81d7b8c963c001ee3003a68d76895c9b71215c24cbb3420bdb8e100b7db1d2cc34fbabacd5ae14b74777075e4b888dfe350d07590",
+      "sriSha512": "sha512-6jxp9wiCZ82z02eoHXuMljwAHuMAOmjXaJXJtxIVwky7NCC9uOEAt9sdLMNPurrNWuFLdHdwdeS4iN/jUNB1kA==",
+      "nativeTarget": "aarch64-apple-darwin",
+      "nativeBinarySize": 48169632,
+      "nativeBinarySha256": "1cbf2ac8f5335edfbc59b95daf13f9cd4861ba41b18a0e1677a2c353ebe70836"
+    },
+    {
+      "path": "qualified-tarballs/rspack-binding-linux-x64-gnu-1.4.5.tgz",
+      "package": "@rspack/binding-linux-x64-gnu",
+      "version": "1.4.5",
+      "size": 23369815,
+      "sha256": "74337707c76b01f913f84ed82c757e695459ed5b8002efadab652896800edf0f",
+      "sha512": "dfd6ee618d253988098de63c44575ebeca03e445d0d0745d9d30d2c4bd5aadab2ba348836591a2330cc74a1d45a78dc5b84e02a0d9c1cdf4e6604902bba97a6b",
+      "sriSha512": "sha512-39buYY0lOYgJjeY8RFdevsoD5EXQ0HRdnTDSxL1arasro0iDZZGiMwzHSh1Fp43FuE4CoNnBzfTmYEkCu6l6aw==",
+      "nativeTarget": "x86_64-unknown-linux-gnu",
+      "nativeBinarySize": 62358448,
+      "nativeBinarySha256": "ae9bb120632216029b9a11494c84512c5082fe37532d4b85e93b6cfeed06cb3d"
+    }
+  ]
+}

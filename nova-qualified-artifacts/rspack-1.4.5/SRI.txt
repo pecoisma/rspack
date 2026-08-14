@@ -1,0 +1,4 @@
+sha512-4OlxGQ4yPbAOYbVStMotaYrydm8r5VbLByrmQ34LNBYIDSmwaBmHQVMYGIesuGW681pr139XwInKvsoAoW6VTA==  rspack-core-1.4.5.tgz
+sha512-3EYHaAaW6HcvE7kBvy+/GudYCrM8y+UuwjKUySh92+UGumc4jmWP9v8hCz4Z2PbYkyjZewaowahKJox7f8d8GQ==  rspack-binding-1.4.5.tgz
+sha512-6jxp9wiCZ82z02eoHXuMljwAHuMAOmjXaJXJtxIVwky7NCC9uOEAt9sdLMNPurrNWuFLdHdwdeS4iN/jUNB1kA==  rspack-binding-darwin-arm64-1.4.5.tgz
+sha512-39buYY0lOYgJjeY8RFdevsoD5EXQ0HRdnTDSxL1arasro0iDZZGiMwzHSh1Fp43FuE4CoNnBzfTmYEkCu6l6aw==  rspack-binding-linux-x64-gnu-1.4.5.tgz
