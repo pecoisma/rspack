@@ -1,0 +1,781 @@
+name: Qualify Rspack 1.4.5 artifacts
+
+on:
+  push:
+    branches:
+      - agent/rspack-1.4.5-artifact-qualification
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qualify-rspack-1.4.5-artifacts-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight-q:
+    name: Verify the bi-SHA carrier
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout carrier Q
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Verify Q is the unique workflow child of H
+        shell: bash
+        run: |
+          set -euo pipefail
+          test '${{ github.event_name }}' = 'push'
+          test '${{ github.repository }}' = 'pecoisma/rspack'
+          test '${{ github.ref_name }}' = 'agent/rspack-1.4.5-artifact-qualification'
+          test '${{ github.event.after }}' = '${{ github.sha }}'
+          test '${{ github.workflow_sha }}' = '${{ github.sha }}'
+          test "$(git rev-parse HEAD^{commit})" = '${{ github.sha }}'
+          test "$(git rev-parse HEAD^{commit})" != '74595e073c657d4f19050b67b6e71e33533f74c2'
+          test "$(git rev-parse HEAD^{commit})" != 'b5726f7ad12aa79f718c36c898b7b353ef788763'
+          test "$(git rev-list --parents -n 1 HEAD | wc -w | tr -d ' ')" = '2'
+          test "$(git rev-parse HEAD^1^{commit})" = '74595e073c657d4f19050b67b6e71e33533f74c2'
+          test "$(git rev-parse HEAD^1^{tree})" = 'b5726f7ad12aa79f718c36c898b7b353ef788763'
+          mapfile -t changed_paths < <(git diff --name-only --diff-filter=ACDMRT HEAD^1 HEAD)
+          test "${#changed_paths[@]}" = '1'
+          test "${changed_paths[0]}" = '.github/workflows/qualify-rspack-1.4.5-artifacts.yml'
+          git diff --check HEAD^1 HEAD
+          test -z "$(git status --porcelain)"
+
+  build-darwin-arm64:
+    name: Build darwin-arm64 from source H
+    needs: preflight-q
+    uses: pecoisma/rspack/.github/workflows/reusable-build-build.yml@74595e073c657d4f19050b67b6e71e33533f74c2
+    with:
+      target: aarch64-apple-darwin
+      runner: '"macos-15"'
+      profile: release
+      ref: 74595e073c657d4f19050b67b6e71e33533f74c2
+
+  build-linux-x64-gnu:
+    name: Build linux-x64-gnu from source H
+    needs: preflight-q
+    uses: pecoisma/rspack/.github/workflows/reusable-build-build.yml@74595e073c657d4f19050b67b6e71e33533f74c2
+    with:
+      target: x86_64-unknown-linux-gnu
+      runner: '"ubuntu-22.04"'
+      profile: release
+      prefer_docker: false
+      ref: 74595e073c657d4f19050b67b6e71e33533f74c2
+
+  package:
+    name: Package and seal four tarballs
+    needs:
+      - build-darwin-arm64
+      - build-linux-x64-gnu
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout immutable source H
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 74595e073c657d4f19050b67b6e71e33533f74c2
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Pnpm setup at Node 24
+        uses: ./.github/actions/pnpm/setup
+        with:
+          node-version: "24"
+
+      - name: Verify bi-SHA identities and package manager
+        shell: bash
+        run: |
+          set -euo pipefail
+          test '${{ github.event_name }}' = 'push'
+          test '${{ github.repository }}' = 'pecoisma/rspack'
+          test '${{ github.ref_name }}' = 'agent/rspack-1.4.5-artifact-qualification'
+          test '${{ github.sha }}' = '${{ github.workflow_sha }}'
+          test '${{ github.sha }}' != '74595e073c657d4f19050b67b6e71e33533f74c2'
+          test "$(git rev-parse HEAD^{commit})" = '74595e073c657d4f19050b67b6e71e33533f74c2'
+          test "$(git rev-parse HEAD^{tree})" = 'b5726f7ad12aa79f718c36c898b7b353ef788763'
+          test "$(corepack pnpm --version)" = '10.10.0'
+
+      - name: Install frozen source dependencies
+        shell: bash
+        run: corepack pnpm install --frozen-lockfile --prefer-offline
+
+      - name: Download raw darwin-arm64 binding artifact
+        uses: actions/download-artifact@65a9edc5881444af0b9093a5e628f2fe47ea3b2e
+        with:
+          name: bindings-aarch64-apple-darwin
+          path: raw-artifacts/bindings-aarch64-apple-darwin
+
+      - name: Download raw linux-x64-gnu binding artifact
+        uses: actions/download-artifact@65a9edc5881444af0b9093a5e628f2fe47ea3b2e
+        with:
+          name: bindings-x86_64-unknown-linux-gnu
+          path: raw-artifacts/bindings-x86_64-unknown-linux-gnu
+
+      - name: Stage byte-identical native inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(find raw-artifacts/bindings-aarch64-apple-darwin -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = '2'
+          test "$(find raw-artifacts/bindings-x86_64-unknown-linux-gnu -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = '2'
+          test "$(find raw-artifacts/bindings-aarch64-apple-darwin -maxdepth 1 -type f | wc -l | tr -d ' ')" = '2'
+          test "$(find raw-artifacts/bindings-x86_64-unknown-linux-gnu -maxdepth 1 -type f | wc -l | tr -d ' ')" = '2'
+          test -f raw-artifacts/bindings-aarch64-apple-darwin/binding.d.ts
+          test -f raw-artifacts/bindings-aarch64-apple-darwin/rspack.darwin-arm64.node
+          test -f raw-artifacts/bindings-x86_64-unknown-linux-gnu/binding.d.ts
+          test -f raw-artifacts/bindings-x86_64-unknown-linux-gnu/rspack.linux-x64-gnu.node
+          mkdir -p artifacts/bindings-aarch64-apple-darwin artifacts/bindings-x86_64-unknown-linux-gnu qualified-tarballs
+          cp raw-artifacts/bindings-aarch64-apple-darwin/rspack.darwin-arm64.node artifacts/bindings-aarch64-apple-darwin/rspack.darwin-arm64.node
+          cp raw-artifacts/bindings-x86_64-unknown-linux-gnu/rspack.linux-x64-gnu.node artifacts/bindings-x86_64-unknown-linux-gnu/rspack.linux-x64-gnu.node
+          cmp raw-artifacts/bindings-aarch64-apple-darwin/rspack.darwin-arm64.node artifacts/bindings-aarch64-apple-darwin/rspack.darwin-arm64.node
+          cmp raw-artifacts/bindings-x86_64-unknown-linux-gnu/rspack.linux-x64-gnu.node artifacts/bindings-x86_64-unknown-linux-gnu/rspack.linux-x64-gnu.node
+
+      - name: Build official JavaScript packages
+        shell: bash
+        run: pnpm run build:js
+
+      - name: Generate official native packages
+        shell: bash
+        run: node scripts/build-npm.cjs
+
+      - name: Verify generated package graph
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const assert = require("node:assert/strict");
+          const fs = require("node:fs");
+
+          const binding = JSON.parse(fs.readFileSync("crates/node_binding/package.json", "utf8"));
+          assert.equal(binding.name, "@rspack/binding");
+          assert.equal(binding.version, "1.4.5");
+          assert.deepEqual(binding.optionalDependencies, {
+            "@rspack/binding-darwin-arm64": "workspace:*",
+            "@rspack/binding-linux-x64-gnu": "workspace:*",
+          });
+
+          const expectedPlatforms = [
+            ["npm/darwin-arm64/package.json", "@rspack/binding-darwin-arm64", "rspack.darwin-arm64.node"],
+            ["npm/linux-x64-gnu/package.json", "@rspack/binding-linux-x64-gnu", "rspack.linux-x64-gnu.node"],
+          ];
+          for (const [path, name, main] of expectedPlatforms) {
+            const manifest = JSON.parse(fs.readFileSync(path, "utf8"));
+            assert.equal(manifest.name, name);
+            assert.equal(manifest.version, "1.4.5");
+            assert.equal(manifest.main, main);
+            assert.equal(manifest.private, undefined);
+            assert(fs.existsSync(path.replace("package.json", main)));
+          }
+          NODE
+
+      - name: Pack core
+        working-directory: packages/rspack
+        run: pnpm pack --pack-destination "$GITHUB_WORKSPACE/qualified-tarballs"
+
+      - name: Pack generic binding
+        working-directory: crates/node_binding
+        run: pnpm pack --pack-destination "$GITHUB_WORKSPACE/qualified-tarballs"
+
+      - name: Pack darwin-arm64 binding
+        working-directory: npm/darwin-arm64
+        run: pnpm pack --pack-destination "$GITHUB_WORKSPACE/qualified-tarballs"
+
+      - name: Pack linux-x64-gnu binding
+        working-directory: npm/linux-x64-gnu
+        run: pnpm pack --pack-destination "$GITHUB_WORKSPACE/qualified-tarballs"
+
+      - name: Generate deterministic unsigned qualification receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const assert = require("node:assert/strict");
+          const crypto = require("node:crypto");
+          const { execFileSync } = require("node:child_process");
+          const fs = require("node:fs");
+          const path = require("node:path");
+
+          const SOURCE_COMMIT = "74595e073c657d4f19050b67b6e71e33533f74c2";
+          const SOURCE_TREE = "b5726f7ad12aa79f718c36c898b7b353ef788763";
+          const WORKFLOW_SHA = "${{ github.workflow_sha }}";
+          const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+          assert.equal(process.env.GITHUB_EVENT_NAME, "push");
+          assert.equal(process.env.GITHUB_REPOSITORY, "pecoisma/rspack");
+          assert.equal(process.env.GITHUB_REF_NAME, "agent/rspack-1.4.5-artifact-qualification");
+          assert.equal(event.after, process.env.GITHUB_SHA);
+          assert.equal(WORKFLOW_SHA, process.env.GITHUB_SHA);
+          assert.notEqual(process.env.GITHUB_SHA, SOURCE_COMMIT);
+          assert.notEqual(process.env.GITHUB_SHA, SOURCE_TREE);
+          assert.notEqual(WORKFLOW_SHA, SOURCE_COMMIT);
+          assert.notEqual(WORKFLOW_SHA, SOURCE_TREE);
+          assert.notEqual(event.after, SOURCE_COMMIT);
+          assert.notEqual(event.after, SOURCE_TREE);
+
+          const definitions = [
+            {
+              package: "@rspack/core",
+              filename: "rspack-core-1.4.5.tgz",
+              requiredEntry: "package/dist/index.js",
+            },
+            {
+              package: "@rspack/binding",
+              filename: "rspack-binding-1.4.5.tgz",
+              requiredEntry: "package/binding.js",
+            },
+            {
+              package: "@rspack/binding-darwin-arm64",
+              filename: "rspack-binding-darwin-arm64-1.4.5.tgz",
+              requiredEntry: "package/rspack.darwin-arm64.node",
+              nativeTarget: "aarch64-apple-darwin",
+            },
+            {
+              package: "@rspack/binding-linux-x64-gnu",
+              filename: "rspack-binding-linux-x64-gnu-1.4.5.tgz",
+              requiredEntry: "package/rspack.linux-x64-gnu.node",
+              nativeTarget: "x86_64-unknown-linux-gnu",
+            },
+          ];
+          const directory = path.resolve("qualified-tarballs");
+          const actualFiles = fs.readdirSync(directory).filter((name) => name.endsWith(".tgz")).sort();
+          assert.deepEqual(actualFiles, definitions.map(({ filename }) => filename).sort());
+
+          const artifacts = definitions.map((definition) => {
+            const artifactPath = path.join(directory, definition.filename);
+            const bytes = fs.readFileSync(artifactPath);
+            const entries = execFileSync("tar", ["-tzf", artifactPath], { encoding: "utf8" }).trim().split("\n");
+            const verboseEntries = execFileSync("tar", ["-tvzf", artifactPath], { encoding: "utf8" }).trim().split("\n");
+            assert.equal(verboseEntries.length, entries.length);
+            for (const verboseEntry of verboseEntries) {
+              assert(["-", "d"].includes(verboseEntry[0]), `link or special tar entry: ${verboseEntry}`);
+            }
+            for (const entry of entries) {
+              const components = entry.split("/").filter(Boolean);
+              assert(
+                !entry.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(entry) && !entry.includes("\\"),
+                `absolute or non-POSIX tar entry: ${entry}`,
+              );
+              assert(!components.includes(".."), `parent traversal tar entry: ${entry}`);
+              assert(
+                !components.some((component) => component.toLowerCase() === "node_modules"),
+                `node_modules tar entry: ${entry}`,
+              );
+              assert(
+                !components.some((component) =>
+                  /^(?:secrets?(?:\..*)?|credentials?(?:\..*)?|\.env(?:\..*)?|\.npmrc|id_(?:rsa|ed25519)|.*\.(?:pem|key|p12|pfx|crt|cer|der|csr|jks|keystore))$/i.test(component),
+                ),
+                `secret-like tar entry: ${entry}`,
+              );
+            }
+            assert(entries.includes("package/package.json"));
+            assert(entries.includes(definition.requiredEntry));
+            const packageJson = JSON.parse(
+              execFileSync("tar", ["-xOf", artifactPath, "package/package.json"], { encoding: "utf8" }),
+            );
+            assert.equal(packageJson.name, definition.package);
+            assert.equal(packageJson.version, "1.4.5");
+            if (definition.package === "@rspack/core") {
+              assert.equal(packageJson.dependencies["@rspack/binding"], "1.4.5");
+            }
+            if (definition.package === "@rspack/binding") {
+              assert.deepEqual(packageJson.optionalDependencies, {
+                "@rspack/binding-darwin-arm64": "1.4.5",
+                "@rspack/binding-linux-x64-gnu": "1.4.5",
+              });
+            }
+            const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+            const sha512 = crypto.createHash("sha512").update(bytes).digest("hex");
+            const sriSha512 = `sha512-${crypto.createHash("sha512").update(bytes).digest("base64")}`;
+            const nativeBinarySha256 = definition.nativeTarget
+              ? crypto
+                  .createHash("sha256")
+                  .update(execFileSync("tar", ["-xOf", artifactPath, definition.requiredEntry]))
+                  .digest("hex")
+              : undefined;
+            return {
+              path: `qualified-tarballs/${definition.filename}`,
+              package: definition.package,
+              version: packageJson.version,
+              size: bytes.length,
+              sha256,
+              sha512,
+              sriSha512,
+              ...(definition.nativeTarget ? { nativeTarget: definition.nativeTarget, nativeBinarySha256 } : {}),
+            };
+          });
+
+          function digest(file, algorithm) {
+            return crypto.createHash(algorithm).update(fs.readFileSync(file)).digest("hex");
+          }
+          const nativeInputs = [
+            {
+              target: "aarch64-apple-darwin",
+              artifact: "bindings-aarch64-apple-darwin",
+              file: "rspack.darwin-arm64.node",
+              sha256: digest("raw-artifacts/bindings-aarch64-apple-darwin/rspack.darwin-arm64.node", "sha256"),
+              sha512: digest("raw-artifacts/bindings-aarch64-apple-darwin/rspack.darwin-arm64.node", "sha512"),
+              bindingDtsSha256: digest("raw-artifacts/bindings-aarch64-apple-darwin/binding.d.ts", "sha256"),
+            },
+            {
+              target: "x86_64-unknown-linux-gnu",
+              artifact: "bindings-x86_64-unknown-linux-gnu",
+              file: "rspack.linux-x64-gnu.node",
+              sha256: digest("raw-artifacts/bindings-x86_64-unknown-linux-gnu/rspack.linux-x64-gnu.node", "sha256"),
+              sha512: digest("raw-artifacts/bindings-x86_64-unknown-linux-gnu/rspack.linux-x64-gnu.node", "sha512"),
+              bindingDtsSha256: digest("raw-artifacts/bindings-x86_64-unknown-linux-gnu/binding.d.ts", "sha256"),
+            },
+          ];
+          assert.equal(
+            nativeInputs[0].sha256,
+            digest("artifacts/bindings-aarch64-apple-darwin/rspack.darwin-arm64.node", "sha256"),
+          );
+          assert.equal(
+            nativeInputs[1].sha256,
+            digest("artifacts/bindings-x86_64-unknown-linux-gnu/rspack.linux-x64-gnu.node", "sha256"),
+          );
+          for (const nativeInput of nativeInputs) {
+            const packedPlatform = artifacts.find(({ nativeTarget }) => nativeTarget === nativeInput.target);
+            assert(packedPlatform, `missing packed platform for ${nativeInput.target}`);
+            assert.equal(packedPlatform.nativeBinarySha256, nativeInput.sha256);
+          }
+
+          const receipt = {
+            schemaVersion: 1,
+            qualification: "unsigned-artifact-fabrication",
+            signed: false,
+            slsaProvenance: false,
+            provenance: {
+              repository: process.env.GITHUB_REPOSITORY,
+              event: process.env.GITHUB_EVENT_NAME,
+              ref: process.env.GITHUB_REF,
+              refName: process.env.GITHUB_REF_NAME,
+              runId: process.env.GITHUB_RUN_ID,
+              runAttempt: process.env.GITHUB_RUN_ATTEMPT,
+              workflowRef: process.env.GITHUB_WORKFLOW_REF,
+              carrierSha: process.env.GITHUB_SHA,
+              workflowSha: WORKFLOW_SHA,
+              eventAfter: event.after,
+              sourceRepository: "pecoisma/rspack",
+              sourceCommit: SOURCE_COMMIT,
+              sourceTree: SOURCE_TREE,
+              calledWorkflow: `pecoisma/rspack/.github/workflows/reusable-build-build.yml@${SOURCE_COMMIT}`,
+            },
+            nativeInputs,
+            artifacts,
+          };
+          const receiptPath = path.join(directory, "qualification-manifest.json");
+          fs.writeFileSync(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+          fs.writeFileSync(
+            path.join(directory, "SHA256SUMS"),
+            `${artifacts.map(({ sha256, path: artifactPath }) => `${sha256}  ${path.basename(artifactPath)}`).join("\n")}\n`,
+          );
+          fs.writeFileSync(
+            path.join(directory, "SHA512SUMS"),
+            `${artifacts.map(({ sha512, path: artifactPath }) => `${sha512}  ${path.basename(artifactPath)}`).join("\n")}\n`,
+          );
+          fs.writeFileSync(
+            path.join(directory, "SRI.txt"),
+            `${artifacts.map(({ sriSha512, path: artifactPath }) => `${sriSha512}  ${path.basename(artifactPath)}`).join("\n")}\n`,
+          );
+          fs.writeFileSync(
+            path.join(directory, "QUALIFICATION-MANIFEST.sha256"),
+            `${digest(receiptPath, "sha256")}  qualification-manifest.json\n`,
+          );
+          NODE
+
+      - name: Upload sealed tarballs and receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rspack-1.4.5-qualified-tarballs-${{ github.sha }}
+          path: qualified-tarballs
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  smoke-linux-node24:
+    name: Linux x64 NAPI artifact smoke on Node 24
+    needs: package
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - name: Download sealed tarballs
+        uses: actions/download-artifact@65a9edc5881444af0b9093a5e628f2fe47ea3b2e
+        with:
+          name: rspack-1.4.5-qualified-tarballs-${{ github.sha }}
+          path: qualified-tarballs
+
+      - name: Setup Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+
+      - name: Verify sealed manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const assert = require("node:assert/strict");
+          const crypto = require("node:crypto");
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const manifestPath = "qualified-tarballs/qualification-manifest.json";
+          const manifestBytes = fs.readFileSync(manifestPath);
+          const receipt = JSON.parse(manifestBytes.toString("utf8"));
+          assert.equal(process.env.GITHUB_REPOSITORY, "pecoisma/rspack");
+          assert.equal(receipt.qualification, "unsigned-artifact-fabrication");
+          assert.equal(receipt.signed, false);
+          assert.equal(receipt.slsaProvenance, false);
+          assert.equal(receipt.provenance.repository, "pecoisma/rspack");
+          assert.equal(receipt.provenance.sourceRepository, "pecoisma/rspack");
+          assert.equal(receipt.provenance.sourceCommit, "74595e073c657d4f19050b67b6e71e33533f74c2");
+          assert.equal(receipt.provenance.sourceTree, "b5726f7ad12aa79f718c36c898b7b353ef788763");
+          assert.equal(
+            receipt.provenance.calledWorkflow,
+            "pecoisma/rspack/.github/workflows/reusable-build-build.yml@74595e073c657d4f19050b67b6e71e33533f74c2",
+          );
+          assert.equal(receipt.provenance.carrierSha, process.env.GITHUB_SHA);
+          assert.equal(receipt.provenance.workflowSha, process.env.GITHUB_SHA);
+          assert.equal(receipt.provenance.eventAfter, process.env.GITHUB_SHA);
+          for (const carrierIdentity of [
+            receipt.provenance.carrierSha,
+            receipt.provenance.workflowSha,
+            receipt.provenance.eventAfter,
+          ]) {
+            assert.notEqual(carrierIdentity, receipt.provenance.sourceCommit);
+            assert.notEqual(carrierIdentity, receipt.provenance.sourceTree);
+          }
+          const expectedArtifacts = [
+            ["@rspack/core", "rspack-core-1.4.5.tgz"],
+            ["@rspack/binding", "rspack-binding-1.4.5.tgz"],
+            ["@rspack/binding-darwin-arm64", "rspack-binding-darwin-arm64-1.4.5.tgz"],
+            ["@rspack/binding-linux-x64-gnu", "rspack-binding-linux-x64-gnu-1.4.5.tgz"],
+          ];
+          assert.deepEqual(
+            receipt.artifacts.map((artifact) => [artifact.package, path.basename(artifact.path), artifact.version]),
+            expectedArtifacts.map(([packageName, filename]) => [packageName, filename, "1.4.5"]),
+          );
+          assert.deepEqual(
+            fs.readdirSync("qualified-tarballs").sort(),
+            [
+              "QUALIFICATION-MANIFEST.sha256",
+              "SHA256SUMS",
+              "SHA512SUMS",
+              "SRI.txt",
+              "qualification-manifest.json",
+              ...expectedArtifacts.map(([, filename]) => filename),
+            ].sort(),
+          );
+          for (const artifact of receipt.artifacts) {
+            const bytes = fs.readFileSync(artifact.path);
+            assert.equal(bytes.length, artifact.size);
+            assert.equal(crypto.createHash("sha256").update(bytes).digest("hex"), artifact.sha256);
+            assert.equal(crypto.createHash("sha512").update(bytes).digest("hex"), artifact.sha512);
+            assert.equal(`sha512-${crypto.createHash("sha512").update(bytes).digest("base64")}`, artifact.sriSha512);
+            assert.equal(path.dirname(artifact.path), "qualified-tarballs");
+          }
+          assert.deepEqual(receipt.nativeInputs.map(({ target }) => target), [
+            "aarch64-apple-darwin",
+            "x86_64-unknown-linux-gnu",
+          ]);
+          for (const nativeInput of receipt.nativeInputs) {
+            const packedPlatform = receipt.artifacts.find(({ nativeTarget }) => nativeTarget === nativeInput.target);
+            assert(packedPlatform);
+            assert.equal(packedPlatform.nativeBinarySha256, nativeInput.sha256);
+          }
+          const expectedSha256 = `${receipt.artifacts.map(({ sha256, path: artifactPath }) => `${sha256}  ${path.basename(artifactPath)}`).join("\n")}\n`;
+          const expectedSha512 = `${receipt.artifacts.map(({ sha512, path: artifactPath }) => `${sha512}  ${path.basename(artifactPath)}`).join("\n")}\n`;
+          const expectedSri = `${receipt.artifacts.map(({ sriSha512, path: artifactPath }) => `${sriSha512}  ${path.basename(artifactPath)}`).join("\n")}\n`;
+          assert.equal(fs.readFileSync("qualified-tarballs/SHA256SUMS", "utf8"), expectedSha256);
+          assert.equal(fs.readFileSync("qualified-tarballs/SHA512SUMS", "utf8"), expectedSha512);
+          assert.equal(fs.readFileSync("qualified-tarballs/SRI.txt", "utf8"), expectedSri);
+          assert.equal(
+            fs.readFileSync("qualified-tarballs/QUALIFICATION-MANIFEST.sha256", "utf8"),
+            `${crypto.createHash("sha256").update(manifestBytes).digest("hex")}  qualification-manifest.json\n`,
+          );
+          NODE
+
+      - name: Linux x64 NAPI artifact smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'process.versions.node.split(`.`)[0]')" = '24'
+          test "$(node -p 'process.platform')" = 'linux'
+          test "$(node -p 'process.arch')" = 'x64'
+          test "$(uname -m)" = 'x86_64'
+          test -z "${RSPACK_BINDING+x}"
+          mkdir smoke
+          cd smoke
+          npm init --yes >/dev/null
+          npm install --omit=optional --ignore-scripts --package-lock=false --no-audit --no-fund \
+            ../qualified-tarballs/rspack-binding-linux-x64-gnu-1.4.5.tgz \
+            ../qualified-tarballs/rspack-binding-1.4.5.tgz \
+            ../qualified-tarballs/rspack-core-1.4.5.tgz
+          node <<'NODE'
+          const assert = require("node:assert/strict");
+          const crypto = require("node:crypto");
+          const fs = require("node:fs");
+          const path = require("node:path");
+          assert.equal(process.env.RSPACK_BINDING, undefined);
+          const smokeRoot = fs.realpathSync(process.cwd());
+          const nodeModulesRoot = `${fs.realpathSync(path.join(smokeRoot, "node_modules"))}${path.sep}`;
+          const corePackagePath = require.resolve("@rspack/core/package.json");
+          const bindingPackagePath = require.resolve("@rspack/binding/package.json");
+          const platformPackagePath = require.resolve("@rspack/binding-linux-x64-gnu/package.json");
+          for (const packagePath of [corePackagePath, bindingPackagePath, platformPackagePath]) {
+            assert(fs.realpathSync(packagePath).startsWith(nodeModulesRoot));
+            assert.equal(JSON.parse(fs.readFileSync(packagePath, "utf8")).version, "1.4.5");
+          }
+          const platformBinaryPath = fs.realpathSync(require.resolve("@rspack/binding-linux-x64-gnu"));
+          assert(platformBinaryPath.startsWith(nodeModulesRoot));
+          const manifestBytes = fs.readFileSync("../qualified-tarballs/qualification-manifest.json");
+          const manifest = JSON.parse(manifestBytes.toString("utf8"));
+          const nativeInput = manifest.nativeInputs.find(({ target }) => target === "x86_64-unknown-linux-gnu");
+          assert(nativeInput);
+          const { rspack } = require("@rspack/core");
+          fs.writeFileSync("entry.js", "module.exports = 42;\n");
+          const compiler = rspack({
+            context: process.cwd(),
+            mode: "production",
+            entry: "./entry.js",
+            output: { path: path.resolve("dist"), filename: "bundle.js" },
+          });
+          async function main() {
+            const stats = await new Promise((resolve, reject) => {
+              compiler.run((error, result) => (error ? reject(error) : resolve(result)));
+            });
+            if (stats.hasErrors()) throw new Error(stats.toString({ all: false, errors: true }));
+            assert(require.cache[platformBinaryPath], `expected loaded native module ${platformBinaryPath}`);
+            const binarySha256 = crypto.createHash("sha256").update(fs.readFileSync(platformBinaryPath)).digest("hex");
+            assert.equal(binarySha256, nativeInput.sha256);
+            assert(stats.hash);
+            assert(fs.existsSync("dist/bundle.js"));
+            await new Promise((resolve, reject) => compiler.close((error) => (error ? reject(error) : resolve())));
+            const receipt = {
+              node: process.versions.node,
+              platform: process.platform,
+              arch: process.arch,
+              sourceCommit: "74595e073c657d4f19050b67b6e71e33533f74c2",
+              carrierSha: process.env.GITHUB_SHA,
+              compilationHash: stats.hash,
+              qualificationManifestSha256: crypto.createHash("sha256").update(manifestBytes).digest("hex"),
+              nativeInputSha256: nativeInput.sha256,
+              realpaths: {
+                core: fs.realpathSync(corePackagePath),
+                binding: fs.realpathSync(bindingPackagePath),
+                platform: fs.realpathSync(platformPackagePath),
+                binary: platformBinaryPath,
+              },
+              binarySha256,
+            };
+            fs.writeFileSync("linux-x64-node24-smoke.json", `${JSON.stringify(receipt, null, 2)}\n`);
+          }
+          main().catch((error) => {
+            console.error(error);
+            process.exitCode = 1;
+          });
+          NODE
+          test -s linux-x64-node24-smoke.json
+
+      - name: Upload Linux smoke receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rspack-1.4.5-linux-x64-node24-smoke-${{ github.sha }}-${{ github.run_attempt }}
+          path: smoke/linux-x64-node24-smoke.json
+          if-no-files-found: error
+          retention-days: 7
+
+  smoke-macos-node24:
+    name: macOS ARM64 NAPI artifact smoke on Node 24
+    needs: package
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - name: Download sealed tarballs
+        uses: actions/download-artifact@65a9edc5881444af0b9093a5e628f2fe47ea3b2e
+        with:
+          name: rspack-1.4.5-qualified-tarballs-${{ github.sha }}
+          path: qualified-tarballs
+
+      - name: Setup Node 24
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+
+      - name: Verify sealed manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const assert = require("node:assert/strict");
+          const crypto = require("node:crypto");
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const manifestPath = "qualified-tarballs/qualification-manifest.json";
+          const manifestBytes = fs.readFileSync(manifestPath);
+          const receipt = JSON.parse(manifestBytes.toString("utf8"));
+          assert.equal(process.env.GITHUB_REPOSITORY, "pecoisma/rspack");
+          assert.equal(receipt.qualification, "unsigned-artifact-fabrication");
+          assert.equal(receipt.signed, false);
+          assert.equal(receipt.slsaProvenance, false);
+          assert.equal(receipt.provenance.repository, "pecoisma/rspack");
+          assert.equal(receipt.provenance.sourceRepository, "pecoisma/rspack");
+          assert.equal(receipt.provenance.sourceCommit, "74595e073c657d4f19050b67b6e71e33533f74c2");
+          assert.equal(receipt.provenance.sourceTree, "b5726f7ad12aa79f718c36c898b7b353ef788763");
+          assert.equal(
+            receipt.provenance.calledWorkflow,
+            "pecoisma/rspack/.github/workflows/reusable-build-build.yml@74595e073c657d4f19050b67b6e71e33533f74c2",
+          );
+          assert.equal(receipt.provenance.carrierSha, process.env.GITHUB_SHA);
+          assert.equal(receipt.provenance.workflowSha, process.env.GITHUB_SHA);
+          assert.equal(receipt.provenance.eventAfter, process.env.GITHUB_SHA);
+          for (const carrierIdentity of [
+            receipt.provenance.carrierSha,
+            receipt.provenance.workflowSha,
+            receipt.provenance.eventAfter,
+          ]) {
+            assert.notEqual(carrierIdentity, receipt.provenance.sourceCommit);
+            assert.notEqual(carrierIdentity, receipt.provenance.sourceTree);
+          }
+          const expectedArtifacts = [
+            ["@rspack/core", "rspack-core-1.4.5.tgz"],
+            ["@rspack/binding", "rspack-binding-1.4.5.tgz"],
+            ["@rspack/binding-darwin-arm64", "rspack-binding-darwin-arm64-1.4.5.tgz"],
+            ["@rspack/binding-linux-x64-gnu", "rspack-binding-linux-x64-gnu-1.4.5.tgz"],
+          ];
+          assert.deepEqual(
+            receipt.artifacts.map((artifact) => [artifact.package, path.basename(artifact.path), artifact.version]),
+            expectedArtifacts.map(([packageName, filename]) => [packageName, filename, "1.4.5"]),
+          );
+          assert.deepEqual(
+            fs.readdirSync("qualified-tarballs").sort(),
+            [
+              "QUALIFICATION-MANIFEST.sha256",
+              "SHA256SUMS",
+              "SHA512SUMS",
+              "SRI.txt",
+              "qualification-manifest.json",
+              ...expectedArtifacts.map(([, filename]) => filename),
+            ].sort(),
+          );
+          for (const artifact of receipt.artifacts) {
+            const bytes = fs.readFileSync(artifact.path);
+            assert.equal(bytes.length, artifact.size);
+            assert.equal(crypto.createHash("sha256").update(bytes).digest("hex"), artifact.sha256);
+            assert.equal(crypto.createHash("sha512").update(bytes).digest("hex"), artifact.sha512);
+            assert.equal(`sha512-${crypto.createHash("sha512").update(bytes).digest("base64")}`, artifact.sriSha512);
+            assert.equal(path.dirname(artifact.path), "qualified-tarballs");
+          }
+          assert.deepEqual(receipt.nativeInputs.map(({ target }) => target), [
+            "aarch64-apple-darwin",
+            "x86_64-unknown-linux-gnu",
+          ]);
+          for (const nativeInput of receipt.nativeInputs) {
+            const packedPlatform = receipt.artifacts.find(({ nativeTarget }) => nativeTarget === nativeInput.target);
+            assert(packedPlatform);
+            assert.equal(packedPlatform.nativeBinarySha256, nativeInput.sha256);
+          }
+          const expectedSha256 = `${receipt.artifacts.map(({ sha256, path: artifactPath }) => `${sha256}  ${path.basename(artifactPath)}`).join("\n")}\n`;
+          const expectedSha512 = `${receipt.artifacts.map(({ sha512, path: artifactPath }) => `${sha512}  ${path.basename(artifactPath)}`).join("\n")}\n`;
+          const expectedSri = `${receipt.artifacts.map(({ sriSha512, path: artifactPath }) => `${sriSha512}  ${path.basename(artifactPath)}`).join("\n")}\n`;
+          assert.equal(fs.readFileSync("qualified-tarballs/SHA256SUMS", "utf8"), expectedSha256);
+          assert.equal(fs.readFileSync("qualified-tarballs/SHA512SUMS", "utf8"), expectedSha512);
+          assert.equal(fs.readFileSync("qualified-tarballs/SRI.txt", "utf8"), expectedSri);
+          assert.equal(
+            fs.readFileSync("qualified-tarballs/QUALIFICATION-MANIFEST.sha256", "utf8"),
+            `${crypto.createHash("sha256").update(manifestBytes).digest("hex")}  qualification-manifest.json\n`,
+          );
+          NODE
+
+      - name: macOS ARM64 NAPI artifact smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(node -p 'process.versions.node.split(`.`)[0]')" = '24'
+          test "$(node -p 'process.platform')" = 'darwin'
+          test "$(node -p 'process.arch')" = 'arm64'
+          test "$(uname -m)" = 'arm64'
+          test -z "${RSPACK_BINDING+x}"
+          mkdir smoke
+          cd smoke
+          npm init --yes >/dev/null
+          npm install --omit=optional --ignore-scripts --package-lock=false --no-audit --no-fund \
+            ../qualified-tarballs/rspack-binding-darwin-arm64-1.4.5.tgz \
+            ../qualified-tarballs/rspack-binding-1.4.5.tgz \
+            ../qualified-tarballs/rspack-core-1.4.5.tgz
+          node <<'NODE'
+          const assert = require("node:assert/strict");
+          const crypto = require("node:crypto");
+          const fs = require("node:fs");
+          const path = require("node:path");
+          assert.equal(process.env.RSPACK_BINDING, undefined);
+          const smokeRoot = fs.realpathSync(process.cwd());
+          const nodeModulesRoot = `${fs.realpathSync(path.join(smokeRoot, "node_modules"))}${path.sep}`;
+          const corePackagePath = require.resolve("@rspack/core/package.json");
+          const bindingPackagePath = require.resolve("@rspack/binding/package.json");
+          const platformPackagePath = require.resolve("@rspack/binding-darwin-arm64/package.json");
+          for (const packagePath of [corePackagePath, bindingPackagePath, platformPackagePath]) {
+            assert(fs.realpathSync(packagePath).startsWith(nodeModulesRoot));
+            assert.equal(JSON.parse(fs.readFileSync(packagePath, "utf8")).version, "1.4.5");
+          }
+          const platformBinaryPath = fs.realpathSync(require.resolve("@rspack/binding-darwin-arm64"));
+          assert(platformBinaryPath.startsWith(nodeModulesRoot));
+          const manifestBytes = fs.readFileSync("../qualified-tarballs/qualification-manifest.json");
+          const manifest = JSON.parse(manifestBytes.toString("utf8"));
+          const nativeInput = manifest.nativeInputs.find(({ target }) => target === "aarch64-apple-darwin");
+          assert(nativeInput);
+          const { rspack } = require("@rspack/core");
+          fs.writeFileSync("entry.js", "module.exports = 42;\n");
+          const compiler = rspack({
+            context: process.cwd(),
+            mode: "production",
+            entry: "./entry.js",
+            output: { path: path.resolve("dist"), filename: "bundle.js" },
+          });
+          async function main() {
+            const stats = await new Promise((resolve, reject) => {
+              compiler.run((error, result) => (error ? reject(error) : resolve(result)));
+            });
+            if (stats.hasErrors()) throw new Error(stats.toString({ all: false, errors: true }));
+            assert(require.cache[platformBinaryPath], `expected loaded native module ${platformBinaryPath}`);
+            const binarySha256 = crypto.createHash("sha256").update(fs.readFileSync(platformBinaryPath)).digest("hex");
+            assert.equal(binarySha256, nativeInput.sha256);
+            assert(stats.hash);
+            assert(fs.existsSync("dist/bundle.js"));
+            await new Promise((resolve, reject) => compiler.close((error) => (error ? reject(error) : resolve())));
+            const receipt = {
+              node: process.versions.node,
+              platform: process.platform,
+              arch: process.arch,
+              sourceCommit: "74595e073c657d4f19050b67b6e71e33533f74c2",
+              carrierSha: process.env.GITHUB_SHA,
+              compilationHash: stats.hash,
+              qualificationManifestSha256: crypto.createHash("sha256").update(manifestBytes).digest("hex"),
+              nativeInputSha256: nativeInput.sha256,
+              realpaths: {
+                core: fs.realpathSync(corePackagePath),
+                binding: fs.realpathSync(bindingPackagePath),
+                platform: fs.realpathSync(platformPackagePath),
+                binary: platformBinaryPath,
+              },
+              binarySha256,
+            };
+            fs.writeFileSync("macos-arm64-node24-smoke.json", `${JSON.stringify(receipt, null, 2)}\n`);
+          }
+          main().catch((error) => {
+            console.error(error);
+            process.exitCode = 1;
+          });
+          NODE
+          test -s macos-arm64-node24-smoke.json
+
+      - name: Upload macOS smoke receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rspack-1.4.5-macos-arm64-node24-smoke-${{ github.sha }}-${{ github.run_attempt }}
+          path: smoke/macos-arm64-node24-smoke.json
+          if-no-files-found: error
+          retention-days: 7
