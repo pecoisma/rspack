@@ -299,6 +299,98 @@ pub struct Compilation {
   pub compiler_context: Arc<CompilerContext>,
 }
 
+fn sort_chunk_ukeys_by_id(
+  chunk_ukeys: &mut [ChunkUkey],
+  chunk_by_ukey: &ChunkByUkey,
+  chunk_ids_artifact: &ChunkIdsArtifact,
+) {
+  for chunk_ukey in chunk_ukeys.iter() {
+    chunk_by_ukey
+      .expect_get(chunk_ukey)
+      .expect_id(chunk_ids_artifact);
+  }
+  chunk_ukeys.sort_unstable_by(|a, b| {
+    chunk_by_ukey
+      .expect_get(a)
+      .expect_id(chunk_ids_artifact)
+      .cmp(chunk_by_ukey.expect_get(b).expect_id(chunk_ids_artifact))
+  });
+
+  for pair in chunk_ukeys.windows(2) {
+    let left = chunk_by_ukey
+      .expect_get(&pair[0])
+      .expect_id(chunk_ids_artifact);
+    let right = chunk_by_ukey
+      .expect_get(&pair[1])
+      .expect_id(chunk_ids_artifact);
+    assert_ne!(left, right, "Chunk ids must be unique before hashing");
+  }
+}
+
+fn order_runtime_chunks_by_id(
+  runtime_chunks_map: &mut HashMap<ChunkUkey, (Vec<ChunkUkey>, u32)>,
+  chunk_by_ukey: &ChunkByUkey,
+  chunk_ids_artifact: &ChunkIdsArtifact,
+) -> (Vec<ChunkUkey>, u32) {
+  let mut remaining = runtime_chunks_map
+    .values()
+    .map(|(_, remaining)| *remaining)
+    .sum();
+  let mut runtime_chunks = runtime_chunks_map
+    .iter()
+    .filter_map(|(runtime_chunk, (_, remaining))| (*remaining == 0).then_some(*runtime_chunk))
+    .collect::<Vec<_>>();
+  sort_chunk_ukeys_by_id(&mut runtime_chunks, chunk_by_ukey, chunk_ids_artifact);
+
+  let mut ready_chunks = Vec::new();
+  let mut index = 0;
+  while index < runtime_chunks.len() {
+    let chunk_ukey = runtime_chunks[index];
+    let referenced_by = runtime_chunks_map
+      .get(&chunk_ukey)
+      .expect("should in runtime_chunks_map")
+      .0
+      .clone();
+    for other in referenced_by {
+      remaining -= 1;
+      let (_, other_remaining) = runtime_chunks_map
+        .get_mut(&other)
+        .expect("should in runtime_chunks_map");
+      *other_remaining -= 1;
+      if *other_remaining == 0 {
+        ready_chunks.push(other);
+      }
+    }
+    if !ready_chunks.is_empty() {
+      sort_chunk_ukeys_by_id(&mut ready_chunks, chunk_by_ukey, chunk_ids_artifact);
+      runtime_chunks.append(&mut ready_chunks);
+    }
+    index += 1;
+  }
+
+  (runtime_chunks, remaining)
+}
+
+fn update_full_hash_with_chunk_hashes(
+  compilation_hasher: &mut RspackHash,
+  chunk_by_ukey: &ChunkByUkey,
+  chunk_ids_artifact: &ChunkIdsArtifact,
+  chunk_hashes_artifact: &ChunkHashesArtifact,
+) {
+  let mut chunk_ukeys = chunk_by_ukey.keys().copied().collect::<Vec<_>>();
+  sort_chunk_ukeys_by_id(&mut chunk_ukeys, chunk_by_ukey, chunk_ids_artifact);
+  chunk_ukeys
+    .into_iter()
+    .filter_map(|chunk_ukey| {
+      chunk_by_ukey
+        .expect_get(&chunk_ukey)
+        .hash(chunk_hashes_artifact)
+    })
+    .for_each(|hash| {
+      hash.hash(compilation_hasher);
+    });
+}
+
 impl Compilation {
   pub const OPTIMIZE_CHUNKS_STAGE_BASIC: i32 = -10;
   pub const OPTIMIZE_CHUNKS_STAGE_DEFAULT: i32 = 0;
@@ -2314,7 +2406,6 @@ impl Compilation {
         .into_iter()
         .map(|runtime_chunk| (runtime_chunk, (Vec::new(), 0)))
         .collect();
-    let mut remaining: u32 = 0;
     for runtime_chunk_ukey in runtime_chunks_map.keys().copied().collect::<Vec<_>>() {
       let runtime_chunk = self.chunk_by_ukey.expect_get(&runtime_chunk_ukey);
       let groups = runtime_chunk.get_all_referenced_async_entrypoints(&self.chunk_group_by_ukey);
@@ -2331,21 +2422,16 @@ impl Compilation {
           .get_mut(&runtime_chunk_ukey)
           .expect("should in runtime_chunks_map");
         info.1 += 1;
-        remaining += 1;
       }
     }
-    // sort runtime chunks by its references
-    let mut runtime_chunks = Vec::with_capacity(runtime_chunks_map.len());
-    for (runtime_chunk, (_, remaining)) in &runtime_chunks_map {
-      if *remaining == 0 {
-        runtime_chunks.push(*runtime_chunk);
-      }
-    }
-    let mut ready_chunks = Vec::new();
+    let (mut runtime_chunks, remaining) = order_runtime_chunks_by_id(
+      &mut runtime_chunks_map,
+      &self.chunk_by_ukey,
+      &self.chunk_ids_artifact,
+    );
 
-    let mut i = 0;
-    while i < runtime_chunks.len() {
-      let chunk_ukey = runtime_chunks[i];
+    // Propagate full-hash dependencies in the deterministic topological order.
+    for chunk_ukey in runtime_chunks.iter().copied() {
       let has_full_hash_modules = full_hash_chunks.contains(&chunk_ukey)
         || self
           .chunk_graph
@@ -2371,41 +2457,26 @@ impl Compilation {
             }
           }
         }
-        remaining -= 1;
-        let (_, other_remaining) = runtime_chunks_map
-          .get_mut(&other)
-          .expect("should in runtime_chunks_map");
-        *other_remaining -= 1;
-        if *other_remaining == 0 {
-          ready_chunks.push(other);
-        }
       }
-      if !ready_chunks.is_empty() {
-        runtime_chunks.append(&mut ready_chunks);
-      }
-      i += 1;
     }
     // create warning for remaining circular references
     if remaining > 0 {
-      let mut circular: Vec<_> = runtime_chunks_map
+      let mut circular = runtime_chunks_map
         .iter()
         .filter(|(_, (_, remaining))| *remaining != 0)
-        .map(|(chunk_ukey, _)| self.chunk_by_ukey.expect_get(chunk_ukey))
-        .collect();
-      circular.sort_unstable_by(|a, b| {
-        a.id(&self.chunk_ids_artifact)
-          .cmp(&b.id(&self.chunk_ids_artifact))
-      });
-      runtime_chunks.extend(circular.iter().map(|chunk| chunk.ukey()));
+        .map(|(chunk_ukey, _)| *chunk_ukey)
+        .collect::<Vec<_>>();
+      sort_chunk_ukeys_by_id(&mut circular, &self.chunk_by_ukey, &self.chunk_ids_artifact);
       let circular_names = circular
         .iter()
-        .map(|chunk| {
+        .map(|chunk_ukey| {
+          let chunk = self.chunk_by_ukey.expect_get(chunk_ukey);
           chunk
             .name()
-            .or(chunk.id(&self.chunk_ids_artifact).map(|id| id.as_str()))
-            .unwrap_or("no id chunk")
+            .unwrap_or_else(|| chunk.expect_id(&self.chunk_ids_artifact).as_str())
         })
         .join(", ");
+      runtime_chunks.extend(circular);
       self.push_diagnostic(diagnostic!(severity = Severity::Warn, "Circular dependency between chunks with runtime ({})\nThis prevents using hashes of each other and should be avoided.", circular_names).boxed().into());
     }
 
@@ -2456,14 +2527,12 @@ impl Compilation {
     logger.time_end(start);
 
     // create full hash
-    self
-      .chunk_by_ukey
-      .values()
-      .sorted_unstable_by_key(|chunk| chunk.ukey())
-      .filter_map(|chunk| chunk.hash(&self.chunk_hashes_artifact))
-      .for_each(|hash| {
-        hash.hash(&mut compilation_hasher);
-      });
+    update_full_hash_with_chunk_hashes(
+      &mut compilation_hasher,
+      &self.chunk_by_ukey,
+      &self.chunk_ids_artifact,
+      &self.chunk_hashes_artifact,
+    );
     self.hot_index.hash(&mut compilation_hasher);
     self.hash = Some(compilation_hasher.digest(&self.options.output.hash_digest));
 
@@ -3050,4 +3119,258 @@ pub struct RenderManifestEntry {
 pub struct ChunkHashResult {
   pub hash: RspackHashDigest,
   pub content_hash: ChunkContentHash,
+}
+
+#[cfg(test)]
+mod deterministic_chunk_hash_order_tests {
+  use rspack_hash::{HashDigest, HashFunction};
+
+  use super::*;
+
+  fn chunk_graph_in_allocation_order(
+    names: &[&str],
+  ) -> (ChunkByUkey, ChunkIdsArtifact, ChunkHashesArtifact) {
+    let mut chunk_by_ukey = ChunkByUkey::default();
+    let mut chunk_ids_artifact = ChunkIdsArtifact::default();
+    let mut chunk_hashes_artifact = ChunkHashesArtifact::default();
+
+    for name in names {
+      let chunk = Chunk::new(Some((*name).to_string()), ChunkKind::Normal);
+      chunk.set_id(&mut chunk_ids_artifact, *name);
+      chunk.set_hashes(
+        &mut chunk_hashes_artifact,
+        format!("hash-{name}").as_str().into(),
+        ChunkContentHash::default(),
+      );
+      chunk_by_ukey.add(chunk);
+    }
+
+    (chunk_by_ukey, chunk_ids_artifact, chunk_hashes_artifact)
+  }
+
+  fn full_hash_for_allocation_order(names: &[&str]) -> RspackHashDigest {
+    let (chunk_by_ukey, chunk_ids_artifact, chunk_hashes_artifact) =
+      chunk_graph_in_allocation_order(names);
+    let mut hasher = RspackHash::new(&HashFunction::Xxhash64);
+    update_full_hash_with_chunk_hashes(
+      &mut hasher,
+      &chunk_by_ukey,
+      &chunk_ids_artifact,
+      &chunk_hashes_artifact,
+    );
+    hasher.digest(&HashDigest::Hex)
+  }
+
+  fn full_hash_for_chunk_hashes(chunk_hashes: &[(&str, &str)]) -> RspackHashDigest {
+    let mut chunk_by_ukey = ChunkByUkey::default();
+    let mut chunk_ids_artifact = ChunkIdsArtifact::default();
+    let mut chunk_hashes_artifact = ChunkHashesArtifact::default();
+
+    for (id, hash) in chunk_hashes {
+      let chunk = Chunk::new(Some((*id).to_string()), ChunkKind::Normal);
+      chunk.set_id(&mut chunk_ids_artifact, *id);
+      chunk.set_hashes(
+        &mut chunk_hashes_artifact,
+        (*hash).into(),
+        ChunkContentHash::default(),
+      );
+      chunk_by_ukey.add(chunk);
+    }
+
+    let mut hasher = RspackHash::new(&HashFunction::Xxhash64);
+    update_full_hash_with_chunk_hashes(
+      &mut hasher,
+      &chunk_by_ukey,
+      &chunk_ids_artifact,
+      &chunk_hashes_artifact,
+    );
+    hasher.digest(&HashDigest::Hex)
+  }
+
+  fn chunk_ukey_by_id(
+    chunk_by_ukey: &ChunkByUkey,
+    chunk_ids_artifact: &ChunkIdsArtifact,
+    id: &str,
+  ) -> ChunkUkey {
+    chunk_by_ukey
+      .values()
+      .find(|chunk| chunk.expect_id(chunk_ids_artifact).as_str() == id)
+      .expect("test chunk id should exist")
+      .ukey()
+  }
+
+  fn chunk_ids_for_ukeys<'a>(
+    chunk_ukeys: &'a [ChunkUkey],
+    chunk_by_ukey: &'a ChunkByUkey,
+    chunk_ids_artifact: &'a ChunkIdsArtifact,
+  ) -> Vec<&'a str> {
+    chunk_ukeys
+      .iter()
+      .map(|ukey| {
+        chunk_by_ukey
+          .expect_get(ukey)
+          .expect_id(chunk_ids_artifact)
+          .as_str()
+      })
+      .collect()
+  }
+
+  fn diamond_runtime_order(allocation_order: &[&str]) -> Vec<String> {
+    let (chunk_by_ukey, chunk_ids_artifact, _) = chunk_graph_in_allocation_order(allocation_order);
+    let start_alpha = chunk_ukey_by_id(&chunk_by_ukey, &chunk_ids_artifact, "start-alpha");
+    let start_beta = chunk_ukey_by_id(&chunk_by_ukey, &chunk_ids_artifact, "start-beta");
+    let ready_alpha = chunk_ukey_by_id(&chunk_by_ukey, &chunk_ids_artifact, "ready-alpha");
+    let ready_beta = chunk_ukey_by_id(&chunk_by_ukey, &chunk_ids_artifact, "ready-beta");
+    let final_chunk = chunk_ukey_by_id(&chunk_by_ukey, &chunk_ids_artifact, "final");
+
+    let mut runtime_chunks_map = HashMap::default();
+    runtime_chunks_map.insert(start_alpha, (vec![ready_alpha, ready_beta], 0));
+    runtime_chunks_map.insert(start_beta, (vec![ready_beta, ready_alpha], 0));
+    runtime_chunks_map.insert(ready_alpha, (vec![final_chunk], 2));
+    runtime_chunks_map.insert(ready_beta, (vec![final_chunk], 2));
+    runtime_chunks_map.insert(final_chunk, (vec![], 2));
+
+    let (ordered, remaining) =
+      order_runtime_chunks_by_id(&mut runtime_chunks_map, &chunk_by_ukey, &chunk_ids_artifact);
+    assert_eq!(remaining, 0);
+    chunk_ids_for_ukeys(&ordered, &chunk_by_ukey, &chunk_ids_artifact)
+      .into_iter()
+      .map(str::to_string)
+      .collect()
+  }
+
+  fn circular_runtime_order(allocation_order: &[&str]) -> Vec<String> {
+    let (chunk_by_ukey, chunk_ids_artifact, _) = chunk_graph_in_allocation_order(allocation_order);
+    let cycle_alpha = chunk_ukey_by_id(&chunk_by_ukey, &chunk_ids_artifact, "cycle-alpha");
+    let cycle_beta = chunk_ukey_by_id(&chunk_by_ukey, &chunk_ids_artifact, "cycle-beta");
+
+    let mut runtime_chunks_map = HashMap::default();
+    runtime_chunks_map.insert(cycle_alpha, (vec![cycle_beta], 1));
+    runtime_chunks_map.insert(cycle_beta, (vec![cycle_alpha], 1));
+
+    let (ordered, remaining) =
+      order_runtime_chunks_by_id(&mut runtime_chunks_map, &chunk_by_ukey, &chunk_ids_artifact);
+    assert!(ordered.is_empty());
+    assert_eq!(remaining, 2);
+
+    let mut circular = runtime_chunks_map
+      .iter()
+      .filter_map(|(chunk_ukey, (_, remaining))| (*remaining != 0).then_some(*chunk_ukey))
+      .collect::<Vec<_>>();
+    sort_chunk_ukeys_by_id(&mut circular, &chunk_by_ukey, &chunk_ids_artifact);
+    chunk_ids_for_ukeys(&circular, &chunk_by_ukey, &chunk_ids_artifact)
+      .into_iter()
+      .map(str::to_string)
+      .collect()
+  }
+
+  #[test]
+  fn sorts_chunks_by_semantic_id_instead_of_allocation_key() {
+    let (chunk_by_ukey, chunk_ids_artifact, _) =
+      chunk_graph_in_allocation_order(&["beta", "alpha"]);
+    let mut chunk_ukeys = chunk_by_ukey.keys().copied().collect::<Vec<_>>();
+
+    sort_chunk_ukeys_by_id(&mut chunk_ukeys, &chunk_by_ukey, &chunk_ids_artifact);
+
+    let chunk_ids = chunk_ukeys
+      .iter()
+      .map(|ukey| {
+        chunk_by_ukey
+          .expect_get(ukey)
+          .expect_id(&chunk_ids_artifact)
+          .as_str()
+      })
+      .collect::<Vec<_>>();
+    assert_eq!(chunk_ids, ["alpha", "beta"]);
+  }
+
+  #[test]
+  fn full_hash_is_invariant_to_chunk_allocation_order() {
+    let alpha_then_beta = full_hash_for_allocation_order(&["alpha", "beta"]);
+    let beta_then_alpha = full_hash_for_allocation_order(&["beta", "alpha"]);
+    let alpha_then_gamma = full_hash_for_allocation_order(&["alpha", "gamma"]);
+
+    assert_eq!(alpha_then_beta, beta_then_alpha);
+    assert_ne!(alpha_then_beta, alpha_then_gamma);
+  }
+
+  #[test]
+  fn full_hash_changes_when_a_chunk_hash_changes_without_id_or_order_changes() {
+    let original = full_hash_for_chunk_hashes(&[("alpha", "hash-alpha"), ("beta", "hash-beta")]);
+    let changed =
+      full_hash_for_chunk_hashes(&[("alpha", "hash-alpha"), ("beta", "hash-beta-changed")]);
+
+    assert_ne!(original, changed);
+  }
+
+  #[test]
+  fn runtime_diamond_sorts_initial_and_newly_ready_frontiers_by_chunk_id() {
+    let expected = [
+      "start-alpha",
+      "start-beta",
+      "ready-alpha",
+      "ready-beta",
+      "final",
+    ];
+    let forward = diamond_runtime_order(&[
+      "start-alpha",
+      "start-beta",
+      "ready-alpha",
+      "ready-beta",
+      "final",
+    ]);
+    let reversed = diamond_runtime_order(&[
+      "final",
+      "ready-beta",
+      "ready-alpha",
+      "start-beta",
+      "start-alpha",
+    ]);
+
+    assert_eq!(forward, expected);
+    assert_eq!(reversed, expected);
+  }
+
+  #[test]
+  fn circular_runtime_frontier_is_stable_across_allocation_order() {
+    let forward = circular_runtime_order(&["cycle-alpha", "cycle-beta"]);
+    let reversed = circular_runtime_order(&["cycle-beta", "cycle-alpha"]);
+
+    assert_eq!(forward, ["cycle-alpha", "cycle-beta"]);
+    assert_eq!(reversed, ["cycle-alpha", "cycle-beta"]);
+  }
+
+  #[test]
+  #[should_panic(expected = "Should set id before calling expect_id")]
+  fn missing_chunk_id_fails_closed() {
+    let mut chunk_by_ukey = ChunkByUkey::default();
+    let chunk = Chunk::new(None, ChunkKind::Normal);
+    let mut chunk_hashes_artifact = ChunkHashesArtifact::default();
+    chunk.set_hashes(
+      &mut chunk_hashes_artifact,
+      "hash-without-id".into(),
+      ChunkContentHash::default(),
+    );
+    chunk_by_ukey.add(chunk);
+
+    let mut hasher = RspackHash::new(&HashFunction::Xxhash64);
+    update_full_hash_with_chunk_hashes(
+      &mut hasher,
+      &chunk_by_ukey,
+      &ChunkIdsArtifact::default(),
+      &chunk_hashes_artifact,
+    );
+  }
+
+  #[test]
+  #[should_panic(expected = "Chunk ids must be unique before hashing")]
+  fn duplicate_chunk_ids_fail_closed() {
+    let (chunk_by_ukey, mut chunk_ids_artifact, _) =
+      chunk_graph_in_allocation_order(&["alpha", "beta"]);
+    let beta = chunk_ukey_by_id(&chunk_by_ukey, &chunk_ids_artifact, "beta");
+    chunk_ids_artifact.insert(beta, "alpha".into());
+    let mut chunk_ukeys = chunk_by_ukey.keys().copied().collect::<Vec<_>>();
+
+    sort_chunk_ukeys_by_id(&mut chunk_ukeys, &chunk_by_ukey, &chunk_ids_artifact);
+  }
 }
